@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Zombie Typer - 영어 타자 미니게임</title>
+  <style>
+    :root {
+      --bg:#0c1015;           /* 배경 */
+      --panel:#131a22;        /* 패널 */
+      --accent:#6ee7ff;       /* 포인트 */
+      --accent2:#7cff7a;      /* 콤보 색 */
+      --danger:#ff6b6b;       /* 위기 색 */
+      --text:#e5eef6;         /* 기본 텍스트 */
+      --muted:#8aa0b2;
+      --floor:#1a2330;
+      --zombie:#2ee6a6;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; background: radial-gradient(1000px 600px at 10% 10%, #101826, #0b0f14 60%, #070a0e 100%);
+      color: var(--text); font-family: system-ui, -apple-system, Segoe UI, Roboto, Noto Sans KR, Apple SD Gothic Neo, sans-serif;
+      display: grid; place-items: center;
+    }
+    .shell { width: min(980px, 95vw); }
+    header { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; margin-bottom: 10px; }
+    h1 { margin: 0; font-size: 20px; color: var(--accent); letter-spacing: .5px; }
+    .btn {
+      background: linear-gradient(180deg, #1b2736, #14202d);
+      border: 1px solid #223047; color: var(--text);
+      padding: 8px 12px; border-radius: 10px; cursor: pointer; font-weight: 600;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
+    }
+    .btn:active { transform: translateY(1px); }
+
+    .hud {
+      background: linear-gradient(180deg, #101825, #0e1622);
+      border: 1px solid #273246; border-radius: 14px; padding: 10px 12px; display: grid;
+      grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 10px;
+    }
+    .hud .card { background: #0b121c; border: 1px solid #202a3b; padding: 8px 10px; border-radius: 10px; min-height: 44px; }
+    .label { display:block; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+    .value { font-weight: 800; letter-spacing: .3px; }
+
+    .playfield { position: relative; height: min(560px, 70vh); background: linear-gradient(180deg, #0d1521 0%, #0b121c 60%, #0a111a 100%); border: 1px solid #202a3b; border-radius: 16px; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.35), inset 0 -80px 100px rgba(10,20,35,.5); }
+    .floor { position:absolute; inset:auto 0 0; height: 36px; background: repeating-linear-gradient(90deg, #1e2a3a 0 40px, #182333 40px 80px); border-top: 1px solid #263347; }
+
+    .zombie { position:absolute; top:-60px; left:0; translate: -50% 0; padding: 6px 10px; border-radius: 10px; text-align:center; border: 1px solid #1d2a3b; background: linear-gradient(180deg, #132030, #0f1a28); }
+    .zombie .emoji { font-size: 20px; display:block; filter: drop-shadow(0 0 6px rgba(46,230,166,.4)); }
+    .zombie .word { font-weight: 900; letter-spacing: .3px; }
+    .zombie[data-lock="true"] { outline: 2px solid var(--accent); box-shadow: 0 0 18px rgba(110,231,255,.25); }
+
+    .typed { margin-top: 10px; display:flex; align-items:center; gap:8px; }
+    .typed kbd { background:#0b121c; border:1px solid #1e2a33; padding:6px 10px; border-radius:8px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
+    .typed .cursor { width: 10px; height: 16px; background: var(--accent); animation: blink .9s steps(2,end) infinite; }
+    @keyframes blink { 50% { opacity:.2; } }
+
+    .bottom-bar { margin-top: 8px; display:flex; gap:8px; justify-content: space-between; align-items:center; color: var(--muted); }
+    .help { font-size: 12px; opacity: .9; }
+
+    .life { color: var(--danger); font-weight: 700; }
+    .ok { color: var(--accent2); }
+
+    .toast { position:absolute; right:12px; top:12px; background:#112032; border:1px solid #22334a; padding:8px 10px; border-radius:10px; font-size:12px; opacity:.92; }
+
+    .modal { position: absolute; inset:0; display:none; align-items:center; justify-content:center; background: rgba(0,0,0,.45); }
+    .modal .box { width:min(520px, 92%); background:#0c141e; border:1px solid #213049; border-radius:16px; padding:18px; }
+    .modal h2 { margin:0 0 6px; color: var(--accent); }
+    .modal p  { margin:8px 0; color: var(--muted); }
+    .modal .actions { display:flex; gap:8px; margin-top:12px; }
+
+    .pill { display:inline-flex; align-items:center; gap:6px; font-size:12px; padding:4px 8px; border-radius:99px; border:1px solid #22334a; background:#0f1926; }
+    .meter { width: 100%; height: 6px; background:#0f1823; border-radius: 99px; overflow: hidden; outline: 1px solid #1d2b40; }
+    .meter span { display:block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), #7cffa2); }
+
+    .muted { color: var(--muted); }
+    .hidden { display:none !important; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <h1>🧟‍♂️ Zombie Typer — 영어 단어 타자 생존</h1>
+      <button id="btnPause" class="btn">⏸️ Pause [P]</button>
+      <button id="btnRestart" class="btn">🔄 Restart [R]</button>
+    </header>
+
+    <section class="hud">
+      <div class="card"><span class="label">점수</span><div class="value" id="score">0</div></div>
+      <div class="card"><span class="label">콤보</span><div class="value" id="combo">x1</div></div>
+      <div class="card"><span class="label">남은 생명</span><div class="value" id="lives">❤❤❤</div></div>
+      <div class="card"><span class="label">속도</span><div class="value" id="speed">1.0x</div></div>
+      <div class="card"><span class="label">진행도</span><div class="meter"><span id="progress"></span></div></div>
+      <div class="card"><span class="label">사운드</span><div class="value" id="soundState">🔊</div></div>
+    </section>
+
+    <div class="playfield" id="field" aria-label="게임 화면" tabindex="0">
+      <div class="floor"></div>
+      <div class="toast">
+        <span class="pill">⌨️ 바로 타이핑하면 공격됩니다</span>
+      </div>
+    </div>
+
+    <div class="typed" aria-live="polite">
+      <span class="muted">입력:</span>
+      <kbd id="typed"></kbd>
+      <span class="cursor"></span>
+      <span class="muted">[Backspace 삭제, Enter 비우기]</span>
+    </div>
+
+    <div class="bottom-bar">
+      <div class="help">Controls: <b>P</b>=Pause / <b>R</b>=Restart / <b>M</b>=Mute / <b>Backspace</b>=지우기</div>
+      <div class="help">난이도: 시간이 지날수록 좀비가 더 빨라지고 자주 나옵니다.</div>
+    </div>
+  </div>
+
+  <!-- 게임 오버 모달 -->
+  <div class="modal" id="modal">
+    <div class="box">
+      <h2>💀 Game Over</h2>
+      <p id="summary" class="muted"></p>
+      <div class="actions">
+        <button class="btn" id="again">다시 시작</button>
+        <button class="btn" id="mute">🔇 사운드 토글</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // ===== 단어 목록 (원하면 자유롭게 수정/추가) =====
+  const WORD_BANK = {
+    easy: [
+      'cat','dog','sun','tree','book','fish','bird','blue','green','apple','house','chair','milk','water','bread','music','game','phone','happy','robot'
+    ],
+    normal: [
+      'river','planet','jungle','window','yellow','purple','pencil','market','ticket','pillow','travel','camera','bakery','silver','future','school','coffee','family','winter','summer'
+    ],
+    hard: [
+      'architecture','pronunciation','responsibility','imagination','laboratory','scientific','immediately','definition','experience','opportunity','environment','communication','foundation','technology','university','literature','instrument','celebrate','magnificent','perspective'
+    ]
+  };
+
+  // ===== 상태 =====
+  const field = document.getElementById('field');
+  const scoreEl = document.getElementById('score');
+  const comboEl = document.getElementById('combo');
+  const livesEl = document.getElementById('lives');
+  const speedEl = document.getElementById('speed');
+  const typedEl = document.getElementById('typed');
+  const progressEl = document.getElementById('progress');
+  const soundStateEl = document.getElementById('soundState');
+  const modal = document.getElementById('modal');
+  const summary = document.getElementById('summary');
+
+  const btnPause = document.getElementById('btnPause');
+  const btnRestart = document.getElementById('btnRestart');
+  const again = document.getElementById('again');
+  const muteBtn = document.getElementById('mute');
+
+  let zombies = [];           // {el, word, x, y, speed, locked}
+  let running = true;
+  let spawnTimer = 0;
+  let spawnInterval = 1500;   // ms
+  let gameSpeed = 1.0;        // 난이도 스케일
+  let lastTime = performance.now();
+  let score = 0;
+  let combo = 1;
+  let lives = 3;
+  let typed = '';
+  let elapsed = 0;            // 누적 진행도
+  let muted = false;
+
+  // ===== 사운드 (간단 WebAudio beep) =====
+  let audioCtx = null;
+  function beep(freq=440, dur=0.08, type='square', gain=.03) {
+    if (muted) return;
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq; g.gain.value = gain;
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start();
+    setTimeout(()=>{o.stop();}, dur*1000);
+  }
+
+  function setLives(v){
+    lives = v; livesEl.textContent = '❤'.repeat(lives) + ' '.repeat(Math.max(0,3-lives));
+  }
+  function setScore(v){ score = v; scoreEl.textContent = score; }
+  function setCombo(v){ combo = Math.max(1, v); comboEl.textContent = 'x'+combo; }
+  function setSpeed(v){ gameSpeed = v; speedEl.textContent = v.toFixed(1)+'x'; }
+  function setTyped(s){ typed = s; typedEl.textContent = typed; }
+
+  function randWord(){
+    const r = Math.random();
+    if (r < .55) return pick(WORD_BANK.easy);
+    if (r < .85) return pick(WORD_BANK.normal);
+    return pick(WORD_BANK.hard);
+  }
+  const pick = (arr)=>arr[Math.floor(Math.random()*arr.length)];
+
+  function spawnZombie(){
+    const el = document.createElement('div');
+    el.className = 'zombie';
+    const w = randWord();
+    el.innerHTML = `<span class="emoji">🧟</span><span class="word">${w}</span>`;
+    const fieldRect = field.getBoundingClientRect();
+    const x = 40 + Math.random()*(fieldRect.width-80);
+    const speed = (40 + Math.random()*40) * gameSpeed; // px/sec
+    el.style.left = x + 'px';
+    field.appendChild(el);
+    const z = { el, word: w, x, y: -50, speed, locked:false };
+    zombies.push(z);
+  }
+
+  function lockTarget(best){
+    zombies.forEach(z=>z.el.dataset.lock = 'false');
+    if (best) { best.el.dataset.lock = 'true'; best.locked = true; }
+  }
+
+  function update(dt){
+    if (!running) return;
+
+    elapsed += dt; // 진행도 표시 (0~100%)
+    progressEl.style.width = Math.min(100, (elapsed/60000)*100) + '%';
+
+    // 난이도 점진 상승
+    if (elapsed % 6000 < 16) { // 약 6초마다 조금씩 증가
+      setSpeed(Math.min(2.5, gameSpeed + 0.02));
+      spawnInterval = Math.max(650, spawnInterval - 10);
+    }
+
+    spawnTimer += dt;
+    if (spawnTimer > spawnInterval) {
+      spawnTimer = 0; spawnZombie();
+    }
+
+    // 이동
+    const H = field.clientHeight - 36; // floor 높이 고려
+    const toRemove = [];
+    zombies.forEach((z, i) => {
+      z.y += (z.speed * dt/1000);
+      z.el.style.top = z.y + 'px';
+      if (z.y + 40 >= H) {
+        // 바닥 도달 → 생명 깎임
+        toRemove.push(i);
+        z.el.remove();
+        setLives(lives-1); setCombo(1);
+        beep(120, .08, 'sawtooth', .03);
+        if (lives <= 0) gameOver();
+      }
+    });
+    // 뒤에서부터 제거
+    for (let i = toRemove.length-1; i >= 0; i--) zombies.splice(toRemove[i],1);
+  }
+
+  function findBestMatch(input){
+    if (!input) return null;
+    let candidate = null; let best = -1;
+    zombies.forEach(z => {
+      const prefix = commonPrefixLen(input, z.word);
+      if (prefix > best) { best = prefix; candidate = z; }
+    });
+    return (best>0) ? candidate : null;
+  }
+  function commonPrefixLen(a,b){
+    let i=0; const n=Math.min(a.length,b.length);
+    for(; i<n; i++){ if(a[i]!==b[i]) break; }
+    return i;
+  }
+
+  function tryKill(){
+    // 입력이 단어 전체와 정확히 일치하는 좀비 제거
+    const idx = zombies.findIndex(z => z.word === typed);
+    if (idx >= 0) {
+      const z = zombies[idx];
+      z.el.animate([
+        { transform: 'translateY(0) scale(1)', opacity: 1 },
+        { transform: 'translateY(-10px) scale(1.08)', opacity: 0 }
+      ], { duration: 180, easing:'ease-out' });
+      setTimeout(()=> z.el.remove(), 180);
+      zombies.splice(idx,1);
+      const gain = 10 + Math.floor(typed.length * 2 * combo);
+      setScore(score + gain);
+      setCombo(combo + 1);
+      beep(660, .07, 'triangle', .04);
+      setTyped('');
+      lockTarget(null);
+      return true;
+    }
+    return false;
+  }
+
+  function handleType(e){
+    if (!running) return;
+    if (e.key.length === 1 && /[a-zA-Z]/.test(e.key)) {
+      setTyped(typed + e.key.toLowerCase());
+      const best = findBestMatch(typed);
+      lockTarget(best);
+      beep(280 + Math.min(typed.length*20, 360), .03, 'square', .01);
+      if (best && typed === best.word) {
+        tryKill();
+      }
+    } else if (e.key === 'Backspace') {
+      setTyped(typed.slice(0,-1));
+      lockTarget(findBestMatch(typed));
+    } else if (e.key === 'Enter') {
+      // Enter로 즉시 판정 시도 후 비우기
+      if (!tryKill()) beep(90, .06, 'sawtooth', .02);
+      setTyped('');
+      lockTarget(null);
+    } else if (e.key === ' ') {
+      e.preventDefault();
+    } else if (e.key.toLowerCase() === 'p') {
+      togglePause();
+    } else if (e.key.toLowerCase() === 'r') {
+      restart();
+    } else if (e.key.toLowerCase() === 'm') {
+      muted = !muted; soundStateEl.textContent = muted ? '🔇' : '🔊';
+    }
+  }
+
+  function togglePause(){
+    running = !running;
+    btnPause.textContent = running ? '⏸️ Pause [P]' : '▶️ Resume [P]';
+  }
+
+  function gameOver(){
+    running = false;
+    modal.style.display = 'flex';
+    summary.innerHTML = `점수 <b>${score}</b>, 최고 콤보 <b>x${combo}</b><br>진행 시간 ${(elapsed/1000).toFixed(1)}s`;
+  }
+
+  function clearAll(){
+    zombies.forEach(z=>z.el.remove());
+    zombies = [];
+  }
+  function restart(){
+    modal.style.display = 'none';
+    running = true;
+    setScore(0); setCombo(1); setLives(3); setSpeed(1.0);
+    spawnInterval = 1500; spawnTimer = 0; lastTime = performance.now();
+    setTyped(''); lockTarget(null); elapsed = 0;
+    clearAll(); field.focus();
+  }
+
+  // ===== 루프 =====
+  function loop(t){
+    const dt = Math.min(32, t - lastTime); // 프레임 드랍 대비
+    lastTime = t;
+    update(dt);
+    requestAnimationFrame(loop);
+  }
+
+  // ===== 이벤트 =====
+  window.addEventListener('keydown', handleType);
+  btnPause.addEventListener('click', togglePause);
+  btnRestart.addEventListener('click', restart);
+  again.addEventListener('click', restart);
+  muteBtn.addEventListener('click', ()=>{ muted = !muted; soundStateEl.textContent = muted ? '🔇' : '🔊'; });
+  field.addEventListener('click', ()=> field.focus());
+
+  // 시작 준비
+  field.focus();
+  requestAnimationFrame(loop);
+  // 초반 좀비 몇 마리 준비 느낌
+  setTimeout(spawnZombie, 300);
+  setTimeout(spawnZombie, 1100);
+})();
+</script>
+</body>
+</html>
